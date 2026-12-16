@@ -1,0 +1,249 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3          ***********************************
+4          * P8110 Applied Regression II
+5          * Fall 2020
+6          * Final Project
+7          * Group 5:
+8          * 	Maya Bunyan (mb4650)
+9          *	Lin Feng (lf2649)
+10         *	Chuchu Mei (cm3930)
+11         * 	Adam Whalen (amw2275)
+12         ***********************************;
+13
+14         ***********************************
+15         * Set Up and Univariate Analysis
+16         ***********************************;
+17
+18         /* This data set contains results of an RCT evaluating the
+19         effect of an educational intervention on the self-rated health
+20         of women of childbearing age. */
+21
+22         /* Import the data and convert to numeric values for analysis */
+23
+24         /* Data step standing in for the proc import of finalProject.csv (30 subjects x 3 waves, mock rows) */
+25         data final;
+26         infile datalines dsd truncover;
+27         input id time txt :$12. health :$4. agegroup :$5.;
+28         datalines;
+119        ;
+120        run;
+
+NOTE: The data set WORK.FINAL has 90 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+121
+122        data final;
+123        set final;
+124        	*treatment;
+125        	if txt = "Intervention" then trt = 1;
+126        	else if txt = "Control" then trt = 0;
+127        	else trt = .;
+128        	*health;
+129        	if health = "Good" then hlth = 1;
+130        	else if health = "Poor" then hlth = 0;
+131        	else hlth = .;
+132        	*agegroup;
+133        	if agegroup = "15-24" then agecat = 1;
+134        	else if agegroup = "25-34" then agecat = 2;
+135        	else if agegroup = "35+" then agecat = 3;
+136        	else agecat = .;
+137        run;
+
+NOTE: There were 90 observations read from the data set WORK.FINAL.
+NOTE: The data set WORK.FINAL has 90 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+138
+139        /* Check for missingness; can we still use GEE? */
+140        proc freq data = final;
+141        table hlth*time;
+142        run;
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+143        	/* Some missing data present, particularly for later observations.
+144        	But it's not substantial enough that we would need to use a mixed
+145        	effects model. GEE should be fine. */
+146
+147        /* Check distribution of the covariates */
+148        proc freq data = final;
+149        tables agecat hlth;
+150        run;
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+151        	/* The third age group is very small compared to the other two.
+152        	We will condense into the second to prevent convergence issues. */
+153
+154        /* Condense age categories */
+155        data final;
+156        set final;
+157        	if agecat = 1 then age = 1;
+158        	else if agecat = 2 then age = 2;
+159        	else if agecat = 3 then age = 2;
+160        	else age = .;
+161        run;
+
+NOTE: There were 90 observations read from the data set WORK.FINAL.
+NOTE: The data set WORK.FINAL has 90 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+162
+163        /* Check distribution of the adjusted variables */
+164        proc freq data = final;
+165        table trt*time / chisq measures;
+166        run;
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+167
+168        proc freq data = final;
+169        where time = 1;
+170        table trt hlth age trt*(hlth age) / chisq measures;
+171        run;
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+172
+173        /* Build univariate analysis tables */
+174        proc tabulate data = final;
+175        class time trt age;
+176        table (all trt age), (time all)*(n colpctn);
+177        run;
+NOTE: PROCEDURE TABULATE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+178
+179        proc tabulate data = final;
+180        class time hlth age;
+181        table (all time age), (hlth all)*(n colpctn);
+182        run;
+NOTE: PROCEDURE TABULATE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+183
+184
+185        ***********************************
+186        * Model Building and Analysis
+187        ***********************************;
+188
+189        /* Because we are measuring a binary outcome with repeated measures,
+190        we will use a generalized estimating equation (GEE) model with a
+191        logit link and binary outcomne distribution. */
+192
+193        /* Start with fully saturated model, including three-way interaction.
+194        We will initially use an AR(1) working correlation matrix, because our
+195        theory is that measures that are closer in time will be more similar
+196        than measures that are further apart. */
+197
+198        /* Initial model */
+199        proc genmod data = final desc;
+200        class time (ref = '1') id trt (ref = '0')
+201        	agecat (ref = '1') / param = glm;
+202        model hlth = trt time age trt*time trt*age time*age
+203        	trt*time*age / dist = bin link = logit type3 wald;
+204        repeated subject = id / type = ar(1) within = time modelse;
+205        run;
+NOTE: Algorithm converged.
+NOTE: PROCEDURE GENMOD used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+206        	/* The three-way interaction term is not significant, so let's remove it. */
+207
+208        /* Model 2 */
+209        proc genmod data = final desc;
+210        class time (ref = '1') id trt (ref = '0')
+211        	agecat (ref = '1') / param = glm;
+212        model hlth = trt time age trt*time trt*age time*age / dist = bin link = logit type3 wald;
+213        repeated subject = id / type = ar(1) within = time modelse;
+214        run;
+NOTE: Algorithm converged.
+NOTE: PROCEDURE GENMOD used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+215        	/* The interaction between age group and treatment is also not
+216        	statistically significant, so we will remove it. Additionally,
+217        	the interaction term between age and time does not meaningfully
+218        	add any additional explanation for our causal theory, so we will
+219        	remove that as well. We should be left only with main effects and
+220        	the interaction between treatment and time. */
+221
+222        /* Now that we have a parsimonious model, we will evaluate the QIC
+223        for different working correlation matrices to determine the best fit.
+224        Smaller QIC means better fit for the data. */
+225
+226        /* AR(1) WC Model */
+227        proc genmod data = final desc;
+228        class time (ref = '1') id trt (ref = '0')
+229        	agecat (ref = '1') / param = glm;
+230        model hlth = trt time age trt*time / dist = bin link = logit type3 wald;
+231        repeated subject = id / type = ar(1) within = time modelse;
+232        run;
+NOTE: Algorithm converged.
+NOTE: PROCEDURE GENMOD used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+233        	*QIC: 340.5094;
+234
+235        /* Compound Symmetry WC Model */
+236        proc genmod data = final desc;
+237        class time (ref = '1') id trt (ref = '0')
+238        	agecat (ref = '1') / param = glm;
+239        model hlth = trt time age trt*time / dist = bin link = logit type3 wald;
+240        repeated subject = id / type = cs within = time modelse;
+241        run;
+NOTE: Algorithm converged.
+NOTE: PROCEDURE GENMOD used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+242        	*QIC: 340.0733;
+243
+244        /* Unstructured WC Model */
+245        proc genmod data = final desc;
+246        class time (ref = '1') id trt (ref = '0')
+247        	agecat (ref = '1') / param = glm;
+248        model hlth = trt time age trt*time / dist = bin link = logit type3 wald;
+249        repeated subject = id / type = unstr within = time modelse;
+250        run;
+NOTE: Algorithm converged.
+NOTE: PROCEDURE GENMOD used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+251        	*QIC: 340.8317;
+252
+253        /* The model using a compound symmetry working correlation matrix
+254        had the smallest QIC, so we will use the results of that model
+255        for our analysis as our final model. */

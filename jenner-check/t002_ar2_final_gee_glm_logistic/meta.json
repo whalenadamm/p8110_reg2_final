@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_ar2_final_gee_glm_logistic",
+  "source_file": "Applied Regression 2 Final Project.sas",
+  "source_blob_sha": "2048a54fba7dbd9196f918094b588adcfdf7b3ee",
+  "source_commit": "a44fa18cb88c09120f9a75bf72eb121a79b51712",
+  "notes": "GEE with descending/param=ref plus GLM lsmeans and LOGISTIC oddsratio; proc import of finalProject.csv replaced by an inline datalines data step of mock rows (30 subjects x 3 waves), analysis steps unchanged"
+}

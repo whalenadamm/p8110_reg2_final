@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_g5_final_gee",
+  "source_file": "g5_final_code.sas",
+  "source_blob_sha": "f90aca53dded237e7df23c7caa08d34783f9e1c3",
+  "source_commit": "a44fa18cb88c09120f9a75bf72eb121a79b51712",
+  "notes": "Group 5 GEE analysis (GENMOD, AR(1)/CS/UN working correlations, FREQ, TABULATE); proc import of finalProject.csv replaced by an inline datalines data step of mock rows (30 subjects x 3 waves), analysis steps unchanged"
+}
